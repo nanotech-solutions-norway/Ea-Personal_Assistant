@@ -249,3 +249,7 @@ The native prompt was updated in place with the 03I manufacturer-to-customer sam
 ### 14.11.2026 — Later observed Email Watch enabled state (19:44 Europe/Madrid)
 
 Following the paused configuration/readback documented above, a **separate later** native provider read showed `Ea Business Email Watch` `is_enabled=true` with `updated_at=2026-11-14T18:36:41.586938Z`. Ea did not send an enable action and actor attribution is NOT_VERIFIED. The prompt, hourly `condition_watch` mode and Europe/Oslo timezone remain intact. This later observation supersedes the earlier paused snapshot for status only; the user's original plan to enable separately and the no-external-action controls remain as instructed. No new unattended run or notification receipt has been confirmed.
+
+## 29.11.2026 — Gmail-first drafting and lead reconciliation clarification
+
+The operator explicitly requires actual sent and received Gmail correspondence to govern drafts and updates to the Lead Book. Apply the current 03F and 07B Gmail-first source gates and canonical Lead/Customer Follow-up SOP: independent mailbox discovery (not just existing register rows), full relevant threads and related historical sent replies, material attachments, targeted personal-business mail, pagination and current draft checks. Register-only drafting is not permitted. Reconcile verified source evidence into the existing CRM under scoped authority; preserve suppression and all external-action gates. Repository updates do not prove unattended runtime adoption.
