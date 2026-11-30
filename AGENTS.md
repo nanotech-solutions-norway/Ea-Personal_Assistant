@@ -1,0 +1,7 @@
+# Ea repository operating entry point
+
+Scope: repository contributor procedure only. Existing project-specific approved decisions and security rules control; private business records and governing private sources must remain in authorized storage.
+
+- Read the current applicable `active-source/12_EA_MASTER_INDEX.md`, `active-source/01_EA_RUNTIME_CORE.md`, `active-source/02_EA_PROJECT_LEARNING_AND_SOURCE_AUTHORITY.md`, and scoped approved rules. Retrieve the current owner-approved global continuation procedure from authorized governance sources when available; do not embed private source locators or customer data in this public repository. Reuse verified unchanged authority where permitted; retrieve relevant deltas and fully reconcile conflicts, incidents and protected effects.
+- Continue the existing work ID and exact prior authorization without redundant procedural confirmation. Preserve the approved Level 2A scope, Level 2B/C HOLD, sender/draft suppression, no-send controls, CRM mapping and logging gates, provider permissions and all project-specific approval requirements. A source merge or synthetic test does not authorize unattended writes, deployment or external sending.
+- Use focused feature branches, applicable checks, existing redacted owning ledger, idempotency and independent readback. Stop only the affected operation when critical evidence or access is missing. Do not reopen completed work or reactivate paused tasks merely to migrate instructions.
