@@ -76,3 +76,18 @@ Open validation items:
 - validate stable case identity/idempotency/freshness controls in the managed Level 2A backend;
 - validate event-driven Gmail/Calendar ingestion before reducing reliance on polling;
 - retain Level 2B/2C HOLD until separate promotion gates are met.
+
+
+## 14.11.2026 — Current live task state and sample-fulfilment handling
+
+Live native task inspection on 14 November 2026 shows `Ea Business Email Watch` (ID `6a6336e9994c8191b25966dc451c2db0`) **DISABLED**, notwithstanding earlier historical enabled assertions in this document and 07B. The separately configured `Ea Lead Changes` (ID `6ad1dc166c888191b928bc03c96934ff`) is **ENABLED** on its existing daily schedule. Live provider state controls any claim of current execution; do not silently re-enable the hourly task. The operator-approved `03I_EA_SUPPLIER_TO_CUSTOMER_SAMPLE_FULFILMENT_20261114.md` is eligible for bounded source-reconciled internal processing only within an enabled, specifically authorized routine. No such schedule guarantees push delivery, full coverage or source readback without an observed run; no autonomous send, shipping release, public claims or Level 2B/2C activation.
+
+## 14.11.2026 — Paused Ea Business Email Watch readiness, operator activation pending
+
+The existing native business Email Watch (task `6a6336e9994c8191b25966dc451c2db0`) was updated **while disabled** under explicit operator instruction. Provider readback confirmed `is_enabled=false`, hourly recurrence, `condition_watch`, Europe/Oslo, and the replacement prompt containing current 07B/03F/03D/03I sample-fulfilment source gates. Operator will enable it later. Do not resume the task automatically; the enabled daily Lead Changes monitoring is a different task and must not be duplicated or rescheduled. Historical source passages claiming the hourly task is enabled are superseded by this dated live-state observation.
+
+Current Gmail connector lacks a `from_address` setter. For each drafted business reply require native sender/From verification in addition to in-thread clean-body/DRAFT readback; no substitution or false send-ready. Supplier sample handling includes LOT, labels, exact bottle printable dimensions/sprayer specification, logistics fees, separate upstream/downstream drafts and private duplicate-safe Calendar follow-ups with **no reminders**. Unattended future runtime and notification delivery remain `NOT_VERIFIED`. No external send, dispatch, meeting invitation, CRM/Drive/GitHub autonomous write or Level 2B/C promotion follows from configuration.
+
+### 14.11.2026 live state follow-up (19:44 Europe/Madrid)
+
+A later independent provider peek observed the **same** Email Watch task in `is_enabled=true` state, `updated_at=2026-11-14T18:36:41.586938Z`, after the earlier in-place prompt update had been verified while paused. Ea **did not enable it** and cannot attribute the change to an actor. Hourly `condition_watch`, Europe/Oslo and the fully updated prompt remain unchanged. Do not silently disable/re-enable. Last recorded run predates this updated prompt, so unattended runtime acceptance is still PENDING. When checking current operation, retrieve live task state rather than relying on either dated status statement.

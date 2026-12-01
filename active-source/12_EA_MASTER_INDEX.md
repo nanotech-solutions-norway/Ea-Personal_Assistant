@@ -17,11 +17,13 @@ Authority: Active-source framework
 | 03C_EA_HISTORICAL_EMAIL_CONTEXT_DRAFTING_RULE_0930_07082026.md | Mandatory review of prior email threads and NTSN sent replies before materially relevant drafting | Canonical / operator-instructed |
 | 03D_EA_MANUAL_DRAFT_DELETION_SUPPRESSION_RULE_1111_09092026.md | Known operator-deleted Gmail drafts suppress automatic recreation until a new explicit drafting instruction | Approved / Canonical / operator-instructed |
 | 03F_EA_EMAIL_DRAFT_HYGIENE_PROTOCOL_V1_20261011.md | Operator-approved Gmail body/thread/signature/QA standard | Approved / Canonical / operator-instructed |
+| 03I_EA_SUPPLIER_TO_CUSTOMER_SAMPLE_FULFILMENT_20261114.md | Full manufacturer-to-customer sample shipping, costs, LOT/labels and downstream unsent-draft follow-up | Operator-approved 14.11.2026; implementation through reviewed PR |
 | 04_EA_BUSINESS_DUE_DILIGENCE_LEGAL_FINANCIAL.md | Business support workflows | Active |
 | 05_EA_DOCUMENTS_TEMPLATES_REGISTERS_INDEXES.md | Templates, registers and indexes | Active framework |
 | 05A_EA_DOCUMENT_TEMPLATE_RECREATION_CONVERSION_STATIC_RULES_0349_08082026.md | Default rules for template creation, document drafting, conversion, recreation, extraction and template population for DOCX/PDF/XLSM | Canonical / operator-instructed |
 | 05B_EA_CANONICAL_XLTM_TEMPLATE_USAGE_RULE_0405_08082026.md | Automatic canonical Quote, Packing List, RFQ and legacy editable PO template selection/use | Canonical / operator-instructed |
 | 05C_EA_CANONICAL_PO_DRAFTING_PDF_LAYOUT_STANDARD_0219_09092026.md | Canonical PO drafting, A4 layout, Libre Baskerville typography, branding, signature placement and final-PDF QA | Canonical / operator-instructed |
+| 05D_EA_COMMERCIAL_DOCUMENT_NAMING_AND_VERSIONED_DRIVE_FILING_20261119.md | Reference-only filenames, every draft/version retained in specified company-subfolder Drive roots; accounting-controlled invoice exception | Approved / Canonical / operator-instructed 19.11.2026 |
 | docs/approved/EA_QUOTATION_GENERATION_WORKFLOW_1111_05082026.md | Quote creation and approval; visual-template amendment dated 07.11.2026 | APPROVED / CANONICAL |
 | docs/approved/EA_INVOICE_APPROVAL_AND_DRIVE_FILING_WORKFLOW_1153_02082026.md | Invoice approval and filing; visual-template and tax amendment dated 07.11.2026 | APPROVED / CANONICAL |
 | 06_EA_CUSTOM_GPT_AND_PROJECT_SETUP.md | GPT and Project setup | Active |
@@ -232,3 +234,22 @@ Latest operator-approved sender-specific rule: all emails written on behalf of E
 ## 12.10.2026 — Approved Gmail auto-signature rule
 
 Ea must NEVER add signature blocks into saved Gmail draft bodies; Gmail automatically applies the configured signature. QA checks zero Ea-added signatures, without claiming connector readback proves visual Gmail insertion. Supersedes prior 03F/03/07B language to insert “one signature.” Espen's separate in-chat code-block for manual Outlook remains unchanged. Preserve 03D, governance and no-send. Implementation staged in protected-branch PR until checks and merge.
+
+
+## 14.11.2026 — Supplier sample workflow and schedule verification
+
+The operator-approved 03I lifecycle governs multi-party source reconciliation, clean unsent supplier/customer drafts, manufacturer LOT and final PDF-label gating, freight/handling/dispatch estimates and duplicate-safe private Calendar follow-ups. See 03/05/07/07B/08 for scoped links and test gates. Independent native task read on 14.11.2026 shows `Ea Business Email Watch` **DISABLED** despite historical enabled text in 07B; `Ea Lead Changes` remains ENABLED daily. Do not assume unattended hourly watch operates or re-enable it without scoped authority. Level 2B/C and external sending remain HOLD.
+
+## 14.11.2026 — Current native business Email Watch configuration (19:30 Europe/Madrid)
+
+**LIVE VERIFIED:** Existing task `Ea Business Email Watch` (`6a6336e9994c8191b25966dc451c2db0`) is **PAUSED** (`is_enabled=false`); `condition_watch` and the HOURLY schedule remain unchanged, with Europe/Oslo timezone. The operator explicitly requested preparation and will perform enablement. Older historical text in this index/07B/knowledge/13 stating **ENABLED** is a stale state assertion, not an approval to turn it on. No unattended run was validated as a result of this prompt edit.
+
+The native prompt was updated in place with the 03I manufacturer-to-customer sample procedure (including bottle printable dimensions and spray hardware), newest 03F zero-manual-signature override, 03D recipient suppression, sender verification, current Gmail/Calendar evidence-first behavior, no-reminder internal follow-ups, bounded action-first backlog, and no external effects. The current connected Gmail draft actions do not expose `from_address`; a historical 04.11 statement claiming explicit selector support is not proof of current capability. Stored From/header verification remains mandatory. The GitHub 07B source is still controlling; the Drive 07B Google Docs mirror is a dated derived copy, not independent authority. Level 2A controlled internal ONLY; Level 2B/2C HOLD. Operator enablement and first actual scheduled run are outstanding.
+
+### 14.11.2026 — Later observed Email Watch enabled state (19:44 Europe/Madrid)
+
+Following the paused configuration/readback documented above, a **separate later** native provider read showed `Ea Business Email Watch` `is_enabled=true` with `updated_at=2026-11-14T18:36:41.586938Z`. Ea did not send an enable action and actor attribution is NOT_VERIFIED. The prompt, hourly `condition_watch` mode and Europe/Oslo timezone remain intact. This later observation supersedes the earlier paused snapshot for status only; the user's original plan to enable separately and the no-external-action controls remain as instructed. No new unattended run or notification receipt has been confirmed.
+
+## 29.11.2026 — Gmail-first drafting and lead reconciliation clarification
+
+The operator explicitly requires actual sent and received Gmail correspondence to govern drafts and updates to the Lead Book. Apply the current 03F and 07B Gmail-first source gates and canonical Lead/Customer Follow-up SOP: independent mailbox discovery (not just existing register rows), full relevant threads and related historical sent replies, material attachments, targeted personal-business mail, pagination and current draft checks. Register-only drafting is not permitted. Reconcile verified source evidence into the existing CRM under scoped authority; preserve suppression and all external-action gates. Repository updates do not prove unattended runtime adoption.
