@@ -54,9 +54,13 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(len(identities), 14)
         self.assertTrue(all(x["write_mode"] == "IMMUTABLE" and not x["enabled"] for x in identities))
 
-    def test_all_candidate_writes_are_disabled(self):
-        self.assertTrue(all(not x["enabled"] for x in self.mapping["fields"]))
-        self.assertNotEqual(self.mapping["classification"], "APPROVED")
+    def test_approved_fields_require_runtime_gate(self):
+        fields = [x for x in self.mapping["fields"] if x["role"] != "identity"]
+        self.assertEqual(len(fields), 67)
+        self.assertTrue(all(x["enabled"] for x in fields))
+        self.assertTrue(all(x["write_mode"] == ("APPEND_ONLY" if x["tab"] in ("Activities", "Audit_Log") else "CONTROLLED_UPDATE") for x in fields))
+        self.assertEqual(self.mapping["classification"], "APPROVED")
+        self.assertIn("LIVE_SERIALIZED_WRITER_AND_DURABLE_WAL_REQUIRED", self.mapping["runtime_gate"])
 
     def test_private_provider_identity_is_not_embedded(self):
         self.assertEqual(self.mapping["provider_reference"], "OMITTED_PRIVATE_PROVIDER_ID")
