@@ -99,7 +99,7 @@ function verifyTargets_(snap,p,which){
   for(const x of p.changes){
     const t=TARGETS[x.sheetId],s=snap[x.sheetId];
     if(!s||s.title!==t.tab||s.rowCount>2000||x.row>s.rowCount||x.column>s.columnCount||literal_(s,t.header,1)!==t.identity||literal_(s,t.header,x.column)!==t.fields[x.column])fail_("TARGET_SCHEMA_MISMATCH");
-    let matches=0;for(let r=t.header+1;r<=s.rowCount;r++)if(literal_(s,r,1)===x.rowId)matches++;
+    let matches=0;for(let r=t.header+1;r<=s.rowCount;r++){const id=literal_(s,r,1);if(cell_(s,r,1).userEnteredValue&&id===undefined)fail_("ROW_ID_MISSING_MOVED_OR_DUPLICATE");if(id===x.rowId)matches++;}
     if(matches!==1||literal_(s,x.row,1)!==x.rowId)fail_("ROW_ID_MISSING_MOVED_OR_DUPLICATE");
     const cell=cell_(s,x.row,x.column);
     if(cell.dataValidation||literal_(s,x.row,x.column)!==x[which])fail_("CELL_CONFLICT_OR_UNSUPPORTED");
@@ -112,7 +112,7 @@ function inspectAudit_(snap,p){
   const receipts={},allIds=new Set();let last=3;
   for(let r=4;r<=s.rowCount;r++){
     for(let i=1;i<=s.columnCount;i++)if(cell_(s,r,i).userEnteredValue)last=r;
-    const id=literal_(s,r,1);if(!id)continue;
+    const id=literal_(s,r,1);if(cell_(s,r,1).userEnteredValue&&id===undefined)fail_("INVALID_WRITER_RECEIPT_ID");if(!id)continue;
     if(allIds.has(id))fail_("DUPLICATE_AUDIT_ID");allIds.add(id);
     if(!id.startsWith(PREFIX))continue;
     if(!/^EA-AUD-WR-[0-9a-f]{64}-[PC]$/.test(id))fail_("INVALID_WRITER_RECEIPT_ID");
@@ -199,7 +199,7 @@ function realSnapshot_(targetId,changes){
     ranges.push(ranges_(a.title,colName_(x.column)+t.header));
     ranges.push(ranges_(a.title,colName_(x.column)+x.row));
   }
-  const data=Sheets.Spreadsheets.get(targetId,{ranges:[...new Set(ranges)],includeGridData:true,fields:"spreadsheetId,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),data(startRow,startColumn,rowData(values(userEnteredValue,dataValidation)))"});
+  const data=Sheets.Spreadsheets.get(targetId,{ranges:[...new Set(ranges)],includeGridData:true,fields:"spreadsheetId,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),data(startRow,startColumn,rowData(values(userEnteredValue,dataValidation))))"});
   if(data.spreadsheetId!==targetId||!Array.isArray(data.sheets))fail_("TARGET_METADATA_MISMATCH");
   const observed=new Set();
   for(const sheet of data.sheets){
