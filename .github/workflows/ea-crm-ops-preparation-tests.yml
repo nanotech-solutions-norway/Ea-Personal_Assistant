@@ -22,3 +22,5 @@ jobs:
         run: python -m compileall -q workstreams/ea_crm_ops
       - name: Run synthetic controls tests
         run: python -m unittest discover -s workstreams/ea_crm_ops/tests -v
+      - name: Run CRM provider writer contract tests (mocked provider)
+        run: node --test workstreams/ea_crm_ops/apps_script/writer.test.js
