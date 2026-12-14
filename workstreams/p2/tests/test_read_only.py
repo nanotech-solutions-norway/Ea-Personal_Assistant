@@ -173,6 +173,63 @@ class ReadOnlyReconciliationTests(unittest.TestCase):
         self.assertNotIn("QUOTE-NEW.pdf", serialized)
         self.assertNotIn("m-old-sent", serialized)
 
+    def test_conflicting_duplicate_source_identity_blocks(self):
+        original = sent(ref="QUOTE-NEW")
+        conflict = replace(original, quote_reference_verified="QUOTE-OTHER")
+        state = replace(quotation(), sent=(original, conflict))
+        for messages in (state.sent, tuple(reversed(state.sent))):
+            report = reconcile_read_only(replace(state, sent=messages))
+            self.assertEqual(report.status, "BLOCKED_SOURCE_IDENTITY")
+            self.assertIn("CONFLICTING_SOURCE_MESSAGE", summarize_codes(report))
+            self.assertNotIn("LATEST_QUOTE_NOT_DOCUMENT_INDEXED", summarize_codes(report))
+            self.assertEqual(report.business_writes, ())
+            self.assertEqual(report.external_actions, ())
+
+    def test_duplicate_message_with_conflicting_direction_blocks(self):
+        state = replace(technical(), inbound=(replace(sent(), direction="INBOUND"),))
+        report = reconcile_read_only(state)
+        self.assertIn("CONFLICTING_SOURCE_MESSAGE", summarize_codes(report))
+        self.assertNotIn("CRM_ACTION_OWNER_STALE", summarize_codes(report))
+
+    def test_identical_repeated_observation_is_idempotent(self):
+        state = quotation()
+        self.assertEqual(reconcile_read_only(state),
+                         reconcile_read_only(replace(state, sent=state.sent * 2)))
+
+    def test_distinct_latest_sent_timestamp_tie_blocks(self):
+        state = replace(quotation(), sent=(sent(mid="m-1", ref="Q1"),
+                                           sent(mid="m-2", ref="Q2")))
+        for messages in (state.sent, tuple(reversed(state.sent))):
+            report = reconcile_read_only(replace(state, sent=messages))
+            self.assertEqual(report.status, "BLOCKED_SOURCE_IDENTITY")
+            self.assertIn("AMBIGUOUS_SOURCE_ORDER", summarize_codes(report))
+            self.assertNotIn("LATEST_QUOTE_NOT_DOCUMENT_INDEXED", summarize_codes(report))
+
+    def test_equal_sent_inbound_timestamp_blocks(self):
+        state = replace(technical(), inbound=(inbound(at=sent().observed_at_utc),))
+        report = reconcile_read_only(state)
+        self.assertEqual(report.status, "BLOCKED_SOURCE_IDENTITY")
+        self.assertIn("AMBIGUOUS_SOURCE_ORDER", summarize_codes(report))
+        self.assertNotIn("CRM_ACTION_OWNER_STALE", summarize_codes(report))
+
+    def test_equivalent_offset_timestamp_tie_blocks(self):
+        state = replace(technical(), sent=(sent(mid="m-1"),
+                    sent(mid="m-2", at="2026-11-19T12:55:49+01:00")))
+        self.assertIn("AMBIGUOUS_SOURCE_ORDER",
+                      summarize_codes(reconcile_read_only(state)))
+
+    def test_older_timestamp_tie_does_not_override_unique_latest(self):
+        state = technical()
+        older = (sent(mid="m-1", at="2026-11-18T11:00:00Z"),
+                 sent(mid="m-2", at="2026-11-18T11:00:00Z"))
+        self.assertEqual(reconcile_read_only(state),
+                         reconcile_read_only(replace(state, sent=older + state.sent)))
+
+    def test_distinct_latest_inbound_timestamp_tie_blocks(self):
+        state = replace(technical(), inbound=(inbound(mid="m-i1"), inbound(mid="m-i2")))
+        self.assertIn("AMBIGUOUS_SOURCE_ORDER",
+                      summarize_codes(reconcile_read_only(state)))
+
 
 if __name__ == "__main__":
     unittest.main()
