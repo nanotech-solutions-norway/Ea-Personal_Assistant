@@ -22,6 +22,7 @@ FINDING_CODES = frozenset({
     "NO_GMAIL_SENT_EVIDENCE", "SOURCE_TIME_UNVERIFIED",
     "SOURCE_ACCOUNT_KEY_UNVERIFIED", "SOURCE_COVERAGE_PARTIAL",
     "GMAIL_THREAD_INCOMPLETE", "NEWER_INBOUND_REQUIRES_REVIEW",
+    "CONFLICTING_SOURCE_MESSAGE", "AMBIGUOUS_SOURCE_ORDER",
 })
 
 
@@ -129,8 +130,36 @@ def reconcile_read_only(state: CaseState) -> Disposition:
             m.direction != "INBOUND" for m in state.inbound):
         add("SOURCE_ACCOUNT_KEY_UNVERIFIED", "GMAIL", "Gmail label direction", "HOLD")
 
+    # Identical repeated observations are harmless; conflicting observations
+    # of the same mailbox/message identity cannot establish chronology.
+    by_identity: dict[tuple[str, str], Message] = {}
+    for message in all_messages:
+        key = (message.account_key, message.message_id)
+        previous = by_identity.get(key)
+        if previous is not None and previous != message:
+            add("CONFLICTING_SOURCE_MESSAGE", "GMAIL",
+                "conflicting observations of one source identity", "HOLD")
+        by_identity[key] = message
     most_recent_sent = _latest(state.sent)
     most_recent_inbound = _latest(state.inbound)
+    for messages, latest in ((state.sent, most_recent_sent),
+                             (state.inbound, most_recent_inbound)):
+        if latest is not None:
+            latest_time = _parse_aware(latest.observed_at_utc)
+            tied = {(m.account_key, m.message_id) for m in messages
+                    if _parse_aware(m.observed_at_utc) == latest_time}
+            if len(tied) > 1:
+                add("AMBIGUOUS_SOURCE_ORDER", "GMAIL",
+                    "distinct latest messages share timestamp", "HOLD")
+    if (most_recent_sent and most_recent_inbound and
+            _parse_aware(most_recent_sent.observed_at_utc) ==
+            _parse_aware(most_recent_inbound.observed_at_utc)):
+        add("AMBIGUOUS_SOURCE_ORDER", "GMAIL",
+            "SENT and INBOUND timestamps equal", "HOLD")
+    # Do not derive corrective pointers or actions from contradictory inputs.
+    if any(x.effect == "HOLD" for x in findings):
+        return Disposition(state.pilot_id, "BLOCKED_SOURCE_IDENTITY",
+                           tuple(findings), "INTERNAL_REVIEW")
     if not most_recent_sent:
         add("NO_GMAIL_SENT_EVIDENCE", "GMAIL", "SENT query")
     if (most_recent_sent and most_recent_inbound
