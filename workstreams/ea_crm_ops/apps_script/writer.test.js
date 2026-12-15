@@ -2,7 +2,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const crypto=require("node:crypto");
-const {eaCrmWrite,transact_,payload_,MAP_BLOB,AUDIT_HEADERS,realSnapshot_}=require("./Code.js");
+const {eaCrmWrite,transact_,payload_,MAP_BLOB,AUDIT_HEADERS,realSnapshot_,TARGETS}=require("./Code.js");
 const hash=x=>crypto.createHash("sha256").update(x,"utf8").digest("hex");
 const config={enabled:true,targetId:"syntheticSpreadsheetId000001",ownerEmail:"test@example.invalid",sourceSha:"a".repeat(40),mappingBlob:MAP_BLOB,authorityRef:"SYNTHETIC-QUALIFICATION",deploymentReceipt:"b".repeat(64),exclusiveWriterReceipt:"c".repeat(64),auditAllocationReceipt:"d".repeat(64)};
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -36,3 +36,31 @@ test("changed payload under existing idempotency key fails closed",()=>{const f=
 test("committed replay detects post-commit drift",()=>{const f=fixture();assert.equal(transact_(config,f.q,f.io).status,"COMMITTED_VERIFIED");set(f.data[1001],4,14,"Another writer");assert.equal(transact_(config,f.q,f.io).status,"POST_COMMIT_DRIFT");assert.equal(f.calls.length,2);});
 test("real provider adapter requests correct target, raw cells, metadata and bounded ranges",()=>{const f=fixture(),meta=Object.entries(f.data).map(([id,s])=>({properties:{sheetId:Number(id),title:s.title,gridProperties:{rowCount:s.rowCount,columnCount:s.columnCount}}}));let n=0;global.Sheets={Spreadsheets:{get(id,opt){assert.equal(id,config.targetId);n++;if(n===1)return {spreadsheetId:id,sheets:meta};assert.equal(opt.includeGridData,true);assert.ok(opt.fields.endsWith("))))"));assert.ok(opt.ranges.includes("'Leads'!N4"));assert.ok(opt.ranges.includes("'Audit_Log'!A1:Z16"));return {spreadsheetId:id,sheets:meta.map(s=>({...s,data:Object.entries(f.data[s.properties.sheetId].cells).map(([k,v])=>({startRow:Number(k.split(":")[0])-1,startColumn:Number(k.split(":")[1])-1,rowData:[{values:[v]}]}))}))};}}};try{const x=realSnapshot_(config.targetId,f.q.changes);assert.deepEqual(x,f.data);assert.equal(n,2);}finally{delete global.Sheets;}});
 test("remote entry blocks wrong principal and busy lock before Sheets calls",()=>{global.PropertiesService={getScriptProperties:()=>({getProperty:()=>JSON.stringify(config)})};global.Session={getEffectiveUser:()=>({getEmail:()=>config.ownerEmail}),getActiveUser:()=>({getEmail:()=>"wrong@example.invalid"})};try{assert.equal(eaCrmWrite({}).code,"PRINCIPAL_MISMATCH");global.Session.getActiveUser=()=>({getEmail:()=>config.ownerEmail});global.LockService={getScriptLock:()=>({tryLock:()=>false,hasLock:()=>false})};assert.equal(eaCrmWrite({}).code,"WRITER_LOCK_BUSY");}finally{delete global.PropertiesService;delete global.Session;delete global.LockService;}});
+
+test("writer allowlist is a subset of the pinned approved controlled-update mapping", () => {
+  const { readFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const mappingBytes = readFileSync(join(__dirname, "..", "field_mapping.json"));
+  const mappingBlob = crypto.createHash("sha1")
+    .update(`blob ${mappingBytes.length}\0`)
+    .update(mappingBytes)
+    .digest("hex");
+  assert.equal(mappingBlob, MAP_BLOB);
+
+  const { fields } = JSON.parse(mappingBytes);
+  for (const [sheetId, target] of Object.entries(TARGETS)) {
+    const mapped = fields.filter(field => field.sheet_id === Number(sheetId));
+    const matchesTarget = field => field.tab === target.tab && field.header_row === target.header;
+    assert.ok(mapped.some(field => matchesTarget(field) && field.column === "A"
+      && field.name === target.identity && field.write_mode === "IMMUTABLE" && !field.enabled));
+    for (const [column, name] of Object.entries(target.fields)) {
+      const mappedColumn = field => [...field.column]
+        .reduce((number, letter) => number * 26 + letter.charCodeAt(0) - 64, 0);
+      const matches = mapped.filter(field => matchesTarget(field) && mappedColumn(field) === Number(column));
+      assert.equal(matches.length, 1, `${target.tab} column ${column}`);
+      assert.equal(matches[0].name, name);
+      assert.equal(matches[0].write_mode, "CONTROLLED_UPDATE");
+      assert.equal(matches[0].enabled, true);
+    }
+  }
+});

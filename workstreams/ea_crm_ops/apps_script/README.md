@@ -32,3 +32,9 @@ References:
 - https://developers.google.com/apps-script/reference/lock/lock-service
 - https://developers.google.com/apps-script/api/how-tos/execute
 - https://developers.google.com/apps-script/manifest/web-app-api-executable
+
+## Fixture and field expansion
+
+The existing write-once marker sheet is evidence for its bounded test only. A fixture for this adapter must have synthetic rows, the numeric sheet IDs, header rows and stable row IDs expected by `TARGETS`, and the `Audit_Log` layout expected by the receipt parser. Bind the exact fixture ID, authorized principals, test window, zero incremental spend and disable/recovery procedure to the approved deployment record before execution. Confirm the runtime principal holds the only ordinary write path and verify denied edits from other paths. Keep any privileged recovery path out of concurrent operation.
+
+The approved map includes 29 further controlled updates and 27 append-only nonidentity fields. Before expanding the controlled-update allowlist, use bounded raw-grid reads to confirm type, validation, formula and blank-cell behavior. Implement updates by verified field contract and exercise stale before-state, malformed values and preservation of formatting and validation. Handle append-only business actions through a distinct transaction path within the same writer, with a stable record key, schema validation and duplicate replay tests. The approved mapping regression checks that every allowed cell is pinned to a controlled-update field and that its row key is immutable.
