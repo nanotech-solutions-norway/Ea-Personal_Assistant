@@ -230,4 +230,4 @@ function eaCrmWrite(request){
   finally{if(lock&&lock.hasLock())lock.releaseLock();}
 }
 
-if(typeof module!=="undefined")module.exports={eaCrmWrite,transact_,payload_,MAP_BLOB,AUDIT_HEADERS,realSnapshot_};
+if(typeof module!=="undefined")module.exports={eaCrmWrite,transact_,payload_,MAP_BLOB,AUDIT_HEADERS,realSnapshot_,TARGETS};
