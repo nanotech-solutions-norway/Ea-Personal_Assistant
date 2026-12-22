@@ -10,13 +10,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ea-shadow-private-image-20261222-owner-verified-once
+  group: ea-shadow-private-image-20261222-registry-protocol-once
   cancel-in-progress: false
 
 jobs:
   publish-private-synthetic:
     # One authorized base transition only. No PR, schedule, dispatch, or rerun.
-    if: github.repository == 'nanotech-solutions-norway/Ea-Personal_Assistant' && github.event.before == 'b66e20164eda88aec4c185a30300bfea58a887ae' && github.run_attempt == '1'
+    if: github.repository == 'nanotech-solutions-norway/Ea-Personal_Assistant' && github.event.before == '8c3e620a128511b95cfe4c294037e2bb2fb5eb3e' && github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -54,17 +54,33 @@ jobs:
               except urllib.error.HTTPError as err:
                   if err.code != 404:
                       raise
-          # Public exact package metadata must also be absent, independently
-          # of the installation token. Only definite 404 is accepted.
+          # The REST metadata endpoint requires auth even for this lookup.
+          # Check actual unauthenticated GHCR registry access instead.
+          import json, urllib.parse
+          scope = f"repository:{owner}/{package}:pull"
+          token_url = "https://ghcr.io/token?" + urllib.parse.urlencode({"service":"ghcr.io","scope":scope})
           try:
-              req = urllib.request.Request(f"https://api.github.com/users/{owner}/packages/container/{package}",
-                                           headers={"Accept": "application/vnd.github+json"})
-              with urllib.request.urlopen(req, timeout=12):
-                  raise RuntimeError("public package exists; stop")
+              with urllib.request.urlopen(token_url, timeout=12) as res:
+                  anon = json.load(res)
           except urllib.error.HTTPError as err:
-              if err.code != 404:
+              if err.code not in (401,403):
                   raise
-          print("GHCR_PREFLIGHT owner_empty_state_verified=true exact_named_and_authenticated_404=true public_exact_404=true")
+              denial = f"anonymous_token_{err.code}"
+          else:
+              tok = anon.get("token") or anon.get("access_token")
+              assert tok, "anonymous token result unverified"
+              tag = "rev-" + os.environ["SOURCE_REV"]
+              manifest = f"https://ghcr.io/v2/{owner}/{package}/manifests/{tag}"
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(manifest, headers={
+                      "Authorization": "Bearer " + tok,
+                      "Accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"}), timeout=12):
+                      raise RuntimeError("existing anonymously readable manifest; stop")
+              except urllib.error.HTTPError as err:
+                  if err.code not in (401,403,404):
+                      raise
+                  denial = f"anonymous_manifest_{err.code}"
+          print(f"GHCR_PREFLIGHT owner_empty_state_verified=true exact_named_and_authenticated_404=true registry_result={denial}")
           PY
       - name: Confirm exact source and build candidate
         working-directory: level-2/backend
