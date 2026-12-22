@@ -61,3 +61,68 @@ jobs:
         run: python -m pip install "psycopg[binary]>=3.2,<4"
       - name: Execute disposable PostgreSQL integration suite
         run: python -m unittest discover -s tests -p "test_*pg_live.py" -v
+
+  synthetic-shadow-image:
+    # Candidate-specific CI only; no registry publication, secrets, or Railway.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect candidate source delta
+        id: delta
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^level-2/backend/qualification/railway_shadow/'; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build local synthetic-only image
+        if: steps.delta.outputs.needed == 'true'
+        working-directory: level-2/backend
+        run: |
+          docker pull python:3.12-slim-bookworm
+          base="$(docker image inspect --format '{{index .RepoDigests 0}}' python:3.12-slim-bookworm)"
+          [[ "$base" =~ @sha256:[a-f0-9]{64}$ ]]
+          revision="$(git rev-parse HEAD)"
+          docker build --build-arg "BASE_IMAGE=$base" --build-arg "SOURCE_REV=$revision" \
+            -f qualification/railway_shadow/Dockerfile -t ea-shadow-ci .
+          echo "BASE_IMAGE=$base"
+          docker image inspect --format 'LOCAL_IMAGE_ID={{.Id}} SOURCE_REVISION={{index .Config.Labels "org.opencontainers.image.revision"}}' ea-shadow-ci
+      - name: Validate non-serving default and isolated bounded receipt
+        if: steps.delta.outputs.needed == 'true'
+        run: |
+          set +e
+          timeout 15s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges ea-shadow-ci
+          default_status=$?
+          set -e
+          test "$default_status" -eq 1
+          trap 'docker rm -f ea-shadow-ci-run >/dev/null 2>&1 || true' EXIT
+          set +e
+          timeout 255s docker run --rm --name ea-shadow-ci-run --network none --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 1g --cpus 1 \
+            ea-shadow-ci python /app/run.py > shadow-receipt.log 2>&1
+          status=$?
+          set -e
+          cat shadow-receipt.log
+          test "$status" -eq 42
+          python - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          lines = pathlib.Path("shadow-receipt.log").read_text().splitlines()
+          receipts = [line for line in lines if line.startswith("EA_SHADOW_RECEIPT ")]
+          assert len(receipts) == 1
+          encoded, digest = receipts[0].removeprefix("EA_SHADOW_RECEIPT ").rsplit(" sha256=", 1)
+          receipt = json.loads(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest() == digest
+          assert receipt["schema"] == "ea.synthetic.shadow.v1"
+          assert receipt["source_revision"] == subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          assert receipt["result"] == "PASS"
+          assert set(receipt["checks"]) == {"restricted_roles", "fresh_interpreter_replay", "lost_ack_replay",
+              "concurrent_single_insert", "independent_readback", "local_cluster_stop"}
+          PY

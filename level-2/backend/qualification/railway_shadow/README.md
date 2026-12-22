@@ -1,0 +1,8 @@
+# EA bounded synthetic shadow image — 22.12.2026
+
+PENDING_REVIEW / SOURCE ONLY / NO PROVIDER DEPLOYMENT. Reuses the existing replay fixture without weakening its CI guard. The image default exits immediately. The separate pre-deploy command would be `python /app/run.py`, intentionally returning 42 after a PASS receipt, or 43 on a caught error; both prevent resident service startup. A missing receipt, timeout, nonmatching source, unexpected exit or failed check rejects qualification.
+
+Build from the backend context with an independently resolved digest-pinned Python 3.12 slim-bookworm base and exact 40-character source revision. CI tests this candidate with no network, read-only filesystem, temporary scratch, restricted CPU/RAM and no capabilities. The provider must separately enforce equivalent boundaries; container code alone cannot verify Railway egress policy, permissions or billing. PostgreSQL uses a private temporary Unix socket with no TCP listener, ephemeral SCRAM passwords, separately restricted writer/readback roles, and an independently stopped local cluster. Receipt hash is an integrity checksum, not a signature.
+
+No production writer, database, credentials, public route, registry publication, provider activation, or automation schedule. A CI-local image ID is not a deployable registry manifest digest. Before activation verify immutable artifact availability, image/platform and provenance, provider egress boundary, 300-second provider pre-deploy timeout, one replica, restart NEVER, no persistent mounts, cost admission, exact staging diff, explicit launch authority, terminal state, spend and independent receipt. A controlled nonzero exit is necessary but not sufficient evidence. All other HOLDs remain.
+
