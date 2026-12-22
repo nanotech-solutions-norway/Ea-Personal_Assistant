@@ -18,9 +18,13 @@ SAFE_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8",
             "PYTHONPATH": str(ROOT / "runtime"), "HOME": "/tmp"}
 
 
+class CheckFailed(RuntimeError):
+    """A fixed, non-sensitive check code."""
+
+
 def require(condition, label):
     if not condition:
-        raise RuntimeError(label)
+        raise CheckFailed(label)
 
 
 def command(args, seconds=25):
@@ -47,7 +51,7 @@ def execute():
         data, sock = root / "db", root / "sock"
         sock.mkdir(mode=0o700)
         command([PG / "initdb", "-D", data, "-U", "postgres",
-                 "--auth-local=peer", "--auth-host=reject", "--no-locale"])
+                 "--auth-local=peer", "--auth-host=reject", "--no-locale", "--encoding=UTF8"])
         (data / "pg_hba.conf").write_text(
             "local all postgres peer\n"
             "local ea_ci_synthetic ea_shadow_writer,ea_shadow_reader scram-sha-256\n"
@@ -88,7 +92,7 @@ def execute():
                 except psycopg.errors.InsufficientPrivilege:
                     db.rollback()
                 else:
-                    raise RuntimeError("reader_write_allowed")
+                    raise CheckFailed("reader_write_allowed")
             with psycopg.connect(writer) as db:
                 require(db.execute("SELECT current_user").fetchone() == ("ea_shadow_writer",), "writer_identity")
                 try:
@@ -96,7 +100,7 @@ def execute():
                 except psycopg.errors.InsufficientPrivilege:
                     db.rollback()
                 else:
-                    raise RuntimeError("writer_delete_allowed")
+                    raise CheckFailed("writer_delete_allowed")
 
             def payload():
                 return {"message": {"messageId": "synthetic-" + uuid.uuid4().hex,
@@ -157,6 +161,8 @@ def main():
     except Exception as exc:
         # Never print exception payload, DSN, provider environment, or DB logs.
         receipt["failure_type"] = type(exc).__name__
+        if isinstance(exc, CheckFailed):
+            receipt["failure_code"] = str(exc)  # only fixed internal check labels
     encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
     print("EA_SHADOW_RECEIPT " + encoded.decode() + " sha256=" + hashlib.sha256(encoded).hexdigest(), flush=True)
     return PASS_EXIT if receipt["result"] == "PASS" else FAIL_EXIT
