@@ -1,0 +1,59 @@
+name: EA private registry read-only preflight probe
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ea-shadow-registry-read-probe.yml"
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  probe:
+    if: github.repository == 'nanotech-solutions-norway/Ea-Personal_Assistant' && github.head_ref == 'review/ea-shadow-registry-read-probe-20261222' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Read fixed namespace endpoints without publishing or logging private payloads
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.error
+          owner = "nanotech-solutions-norway"
+          package = "ea-orderbook-shadow-qualification"
+          endpoints = {
+              "repo_identity": f"/repos/{owner}/Ea-Personal_Assistant",
+              "named_list": f"/users/{owner}/packages?package_type=container&per_page=100&page=1",
+              "named_exact": f"/users/{owner}/packages/container/{package}",
+              "authenticated_list": "/user/packages?package_type=container&per_page=100&page=1",
+              "authenticated_exact": f"/user/packages/container/{package}",
+          }
+          for version in ("2022-11-28", "2026-03-10"):
+              headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                         "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": version}
+              for key, endpoint in endpoints.items():
+                  try:
+                      req = urllib.request.Request("https://api.github.com" + endpoint, headers=headers)
+                      with urllib.request.urlopen(req, timeout=8) as res:
+                          body = json.load(res)
+                          status = res.status
+                      if key == "repo_identity":
+                          detail = "owner_matches=" + str(body.get("owner", {}).get("login") == owner).lower()
+                      elif key.endswith("_list"):
+                          detail = "target_present=" + str(any(x.get("name") == package for x in body)).lower() + " final_page=" + str(len(body) < 100).lower()
+                      else:
+                          detail = "target_matches=" + str(body.get("name") == package).lower() + " visibility=" + str(body.get("visibility") if body.get("visibility") in ("private", "public", "internal") else "unknown")
+                  except urllib.error.HTTPError as err:
+                      status = err.code
+                      try:
+                          message = json.load(err).get("message", "").lower()
+                      except Exception:
+                          message = ""
+                      detail = "category=" + next((v for v in ("api version", "integration", "authentication", "pagination", "package type", "not found", "bad request") if v in message), "unspecified")
+                  except Exception as err:
+                      status = "unverified"
+                      detail = "error_type=" + type(err).__name__
+                  print(f"GHCR_READ_PROBE version={version} endpoint={key} status={status} {detail}")
+          PY
