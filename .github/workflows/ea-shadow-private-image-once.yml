@@ -1,0 +1,172 @@
+name: EA one-time private qualification image publication
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ea-shadow-private-image-once.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ea-shadow-private-image-20261222-once
+  cancel-in-progress: false
+
+jobs:
+  publish-private-synthetic:
+    # One authorized base transition only. No PR, schedule, dispatch, or rerun.
+    if: github.repository == 'nanotech-solutions-norway/Ea-Personal_Assistant' && github.event.before == '425e4b2ffabe03540e0a2d1b98036998604f6614' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE_REV: 425e4b2ffabe03540e0a2d1b98036998604f6614
+      OWNER: nanotech-solutions-norway
+      PACKAGE: ea-orderbook-shadow-qualification
+      IMAGE: ghcr.io/nanotech-solutions-norway/ea-orderbook-shadow-qualification
+      BASE_IMAGE: python@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 425e4b2ffabe03540e0a2d1b98036998604f6614
+          persist-credentials: false
+      - name: Confirm exact source and build candidate
+        working-directory: level-2/backend
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_REV"
+          docker build --pull --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "SOURCE_REV=$SOURCE_REV" \
+            -f qualification/railway_shadow/Dockerfile -t ea-shadow-private-ci .
+          docker image inspect --format 'LOCAL_IMAGE_ID={{.Id}} SOURCE_REVISION={{index .Config.Labels "org.opencontainers.image.revision"}}' ea-shadow-private-ci
+      - name: Verify controlled non-serving image and receipt before publication
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f ea-shadow-publish-check >/dev/null 2>&1 || true' EXIT
+          set +e
+          timeout 15s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges ea-shadow-private-ci
+          default_status=$?
+          timeout 255s docker run --rm --name ea-shadow-publish-check --network none --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 1g --cpus 1 \
+            ea-shadow-private-ci python /app/run.py > shadow-receipt.log 2>&1
+          test_status=$?
+          set -e
+          test "$default_status" -eq 1
+          cat shadow-receipt.log
+          test "$test_status" -eq 42
+          python - <<'PY'
+          import hashlib, json, os, pathlib
+          lines = pathlib.Path("shadow-receipt.log").read_text().splitlines()
+          receipts = [line for line in lines if line.startswith("EA_SHADOW_RECEIPT ")]
+          assert len(receipts) == 1
+          encoded, digest = receipts[0].removeprefix("EA_SHADOW_RECEIPT ").rsplit(" sha256=", 1)
+          receipt = json.loads(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest() == digest
+          assert receipt["schema"] == "ea.synthetic.shadow.v1"
+          assert receipt["source_revision"] == os.environ["SOURCE_REV"]
+          assert receipt["result"] == "PASS"
+          assert set(receipt["checks"]) == {"restricted_roles", "fresh_interpreter_replay", "lost_ack_replay",
+              "concurrent_single_insert", "independent_readback", "local_cluster_stop"}
+          PY
+      - name: Verify accessible package namespace and refuse existing package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.error, urllib.request
+          owner, package = os.environ["OWNER"], os.environ["PACKAGE"]
+          url = f"https://api.github.com/users/{owner}/packages"
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                     "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+          # An accessible list and exact package 404 are required. Existing but
+          # inaccessible private packages cannot be overwritten by this job token.
+          for page in range(1, 101):
+              req = urllib.request.Request(f"{url}?package_type=container&per_page=100&page={page}", headers=headers)
+              with urllib.request.urlopen(req, timeout=15) as res:
+                  records = json.load(res)
+              assert isinstance(records, list)
+              assert all(item.get("name") != package for item in records), "existing package; stop"
+              if len(records) < 100:
+                  break
+          else:
+              raise RuntimeError("namespace listing exceeded bound; stop")
+          try:
+              req = urllib.request.Request(f"{url}/container/{package}", headers=headers)
+              with urllib.request.urlopen(req, timeout=15):
+                  raise RuntimeError("existing package; stop")
+          except urllib.error.HTTPError as err:
+              if err.code != 404:
+                  raise
+          print("GHCR_PREFLIGHT accessible_namespace=true exact_package_not_found=true")
+          PY
+      - name: Publish exactly one source-revision tag and verify authenticated immutable pull
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$OWNER" --password-stdin
+          target="$IMAGE:rev-$SOURCE_REV"
+          original_id="$(docker image inspect --format '{{.Id}}' ea-shadow-private-ci)"
+          docker tag ea-shadow-private-ci "$target"
+          # No retry of an uncertain write. GitHub's first publication default is private.
+          docker push "$target" | tee push-output.log
+          digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}).*/\1/p' push-output.log | tail -n 1)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker pull "$IMAGE@$digest"
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE@$digest")" = "$original_id"
+          printf '%s\n' "$digest" > registry-digest.txt
+          echo "GHCR_AUTHENTICATED_PULL image=$IMAGE@$digest image_id=$original_id"
+      - name: Independently verify private package visibility, version and anonymous pull denial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, time, urllib.error, urllib.parse, urllib.request
+          owner, package = os.environ["OWNER"], os.environ["PACKAGE"]
+          digest = pathlib.Path("registry-digest.txt").read_text().strip()
+          tag = "rev-" + os.environ["SOURCE_REV"]
+          endpoint = f"https://api.github.com/users/{owner}/packages/container/{package}"
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                     "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+          def get(url, hdrs):
+              with urllib.request.urlopen(urllib.request.Request(url, headers=hdrs), timeout=15) as res:
+                  return json.load(res)
+          for attempt in range(5):
+              try:
+                  info = get(endpoint, headers)
+                  assert info["visibility"] == "private", "package not private"
+                  assert info["name"] == package
+                  versions = get(endpoint + "/versions?per_page=10", headers)
+                  if any(v.get("name") == digest and tag in v.get("metadata", {}).get("container", {}).get("tags", []) for v in versions):
+                      break
+              except urllib.error.HTTPError as err:
+                  if err.code != 404:
+                      raise
+              if attempt != 4:
+                  time.sleep(3)
+          else:
+              raise RuntimeError("no verified private published version")
+          scope = f"repository:{owner}/{package}:pull"
+          token_url = "https://ghcr.io/token?" + urllib.parse.urlencode({"service": "ghcr.io", "scope": scope})
+          try:
+              anon = get(token_url, {})
+          except urllib.error.HTTPError as err:
+              assert err.code in (401, 403), "anonymous token denial not established"
+          else:
+              tok = anon.get("token") or anon.get("access_token")
+              assert tok, "anonymous registry response missing token"
+              manifest = f"https://ghcr.io/v2/{owner}/{package}/manifests/{digest}"
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(manifest, headers={
+                      "Authorization": "Bearer " + tok,
+                      "Accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"}), timeout=15):
+                      raise RuntimeError("anonymous manifest read unexpectedly succeeded")
+              except urllib.error.HTTPError as err:
+                  assert err.code in (401, 403), "anonymous denial not established"
+          print(f"GHCR_PRIVATE_VERIFIED image={os.environ['IMAGE']}@{digest} visibility=private anonymous_pull=denied tag={tag}")
+          PY
