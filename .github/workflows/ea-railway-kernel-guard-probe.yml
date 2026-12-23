@@ -1,0 +1,125 @@
+name: EA Railway kernel guard probe (temporary)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ea-railway-kernel-guard-probe.yml'
+permissions:
+  contents: read
+  packages: read
+jobs:
+  kernel-guard:
+    if: github.repository == 'nanotech-solutions-norway/Ea-Personal_Assistant' && github.head_ref == 'review/ea-railway-kernel-guard-probe-20261223' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Read existing immutable image, test kernel guard and synthetic Unix socket runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          IMAGE: ghcr.io/nanotech-solutions-norway/ea-orderbook-shadow-qualification@sha256:7d4a9003d0b0665d3adca12aedbe2945b498f215dc26a1c30543cb13544c7e7e
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker pull "$IMAGE"
+          docker image inspect --format '{{json .RepoDigests}}' "$IMAGE" | grep -F 'sha256:7d4a9003d0b0665d3adca12aedbe2945b498f215dc26a1c30543cb13544c7e7e'
+          p="$(mktemp -d)"
+          chmod 755 "$p"
+          cat > "$p/guard.py" <<'PY'
+          import ctypes as C
+          import errno, os, platform, resource, socket, stat, subprocess, sys
+          from pathlib import Path
+          def need(ok, label):
+              if not ok: raise RuntimeError(label)
+          need(platform.machine() == 'x86_64' and os.geteuid() != 0, 'arch_nonroot')
+          status = dict(line.split(':',1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
+          for key in ('CapEff','CapPrm','CapInh','CapAmb','CapBnd'):
+              need(int(status[key],16) == 0, 'capability_present')
+          for fd in (0,1,2):
+              need(not stat.S_ISSOCK(os.fstat(fd).st_mode), 'inherited_stdio_socket')
+          limit = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+          need(0 < limit <= 1048576, 'fd_limit')
+          os.closerange(3,int(limit))
+          # Positive socket creation control: no connections, network-none defense in depth.
+          for af in (socket.AF_INET,socket.AF_INET6):
+              with socket.socket(af,socket.SOCK_STREAM): pass
+          print('GUARD preflight: nonroot, no capabilities, no inherited network stdio; IPv4/IPv6 socket baseline permitted',flush=True)
+          lib = C.CDLL('libseccomp.so.2',use_errno=True)
+          libc = C.CDLL(None,use_errno=True)
+          class Arg(C.Structure):
+              _fields_ = [('arg',C.c_uint),('op',C.c_uint),('datum_a',C.c_uint64),('datum_b',C.c_uint64)]
+          lib.seccomp_init.argtypes=[C.c_uint32];lib.seccomp_init.restype=C.c_void_p
+          lib.seccomp_arch_native.restype=C.c_uint32
+          lib.seccomp_syscall_resolve_name.argtypes=[C.c_char_p];lib.seccomp_syscall_resolve_name.restype=C.c_int
+          lib.seccomp_rule_add_array.argtypes=[C.c_void_p,C.c_uint32,C.c_int,C.c_uint,C.POINTER(Arg)]
+          lib.seccomp_rule_add_array.restype=C.c_int
+          lib.seccomp_attr_set.argtypes=[C.c_void_p,C.c_int,C.c_uint32];lib.seccomp_attr_set.restype=C.c_int
+          lib.seccomp_load.argtypes=[C.c_void_p];lib.seccomp_load.restype=C.c_int
+          lib.seccomp_release.argtypes=[C.c_void_p]
+          libc.prctl.argtypes=[C.c_int,C.c_ulong,C.c_ulong,C.c_ulong,C.c_ulong];libc.prctl.restype=C.c_int
+          libc.syscall.restype=C.c_long
+          need(lib.seccomp_arch_native()==0xc000003e,'native_abi')
+          need(libc.prctl(38,1,0,0,0)==0,'set_no_new_privs')
+          ctx=lib.seccomp_init(0x7fff0000);need(bool(ctx),'filter_init')
+          DENY=0x00050000|errno.EPERM
+          def rule(name,cmp=None,action=DENY):
+              nr=lib.seccomp_syscall_resolve_name(name.encode());need(nr>=0,'missing_syscall')
+              need(lib.seccomp_rule_add_array(ctx,action,nr,int(cmp is not None),C.byref(cmp) if cmp is not None else None)==0,'rule_install')
+          try:
+              need(lib.seccomp_attr_set(ctx,2,0x80000000)==0,'badarch_kill')
+              need(lib.seccomp_attr_set(ctx,4,1)==0,'tsync')
+              for name in ('socket','socketpair'):rule(name,Arg(0,1,socket.AF_UNIX,0))
+              for name in ('io_uring_setup','io_uring_enter','io_uring_register','pidfd_getfd','ptrace','process_vm_readv','process_vm_writev','bpf','setns','unshare','recvmsg','recvmmsg','sendmsg','sendmmsg','mount','umount2','open_by_handle_at','perf_event_open'):rule(name)
+              # clone3 is opaque to seccomp; force legacy clone with namespace creation prohibited.
+              rule('clone3',action=0x00050000|errno.ENOSYS)
+              for flag in (0x00020000,0x02000000,0x04000000,0x08000000,0x10000000,0x20000000,0x40000000):
+                  rule('clone',Arg(0,7,flag,flag))
+              need(lib.seccomp_load(ctx)==0,'filter_load')
+          finally:lib.seccomp_release(ctx)
+          def denied(fn):
+              try:fn()
+              except OSError as e:need(e.errno==errno.EPERM,'unexpected_errno')
+              else:raise RuntimeError('unexpected_allow')
+          def socket_probes():
+              for af in (socket.AF_INET,socket.AF_INET6,socket.AF_NETLINK,socket.AF_PACKET):
+                  denied(lambda:socket.socket(af,socket.SOCK_STREAM))
+              a,b=socket.socketpair(socket.AF_UNIX);a.sendall(b'ok');need(b.recv(2)==b'ok','unix_pair')
+              denied(lambda:a.recvmsg(1));a.close();b.close()
+          socket_probes()
+          for name in ('io_uring_setup','io_uring_enter','io_uring_register','pidfd_getfd','setns','unshare','bpf','ptrace'):
+              nr=lib.seccomp_syscall_resolve_name(name.encode())
+              C.set_errno(0)
+              need(libc.syscall(C.c_long(nr),C.c_long(-1),C.c_long(0),C.c_long(0),C.c_long(0),C.c_long(0),C.c_long(0))==-1 and C.get_errno()==errno.EPERM,'direct_syscall_denial')
+          pid=os.fork()
+          if pid==0:
+              try:socket_probes();os._exit(0)
+              except BaseException:os._exit(1)
+          need(os.waitpid(pid,0)[1]==0,'fork_denial')
+          child="import socket,errno\nfor af in (socket.AF_INET,socket.AF_INET6):\n try: socket.socket(af,socket.SOCK_STREAM)\n except OSError as e: assert e.errno==errno.EPERM\n else: raise AssertionError('socket allowed')\nprint('GUARD exec descendant PASS',flush=True)"
+          subprocess.run([sys.executable,'-c',child],check=True,timeout=10)
+          status = dict(line.split(':',1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
+          need(status['NoNewPrivs'].strip()=='1' and status['Seccomp'].strip()=='2','kernel_state')
+          print('GUARD PASS: socket family deny, Unix socket, direct syscall denial, fork/exec inheritance, kernel state',flush=True)
+          env={'PATH':'/usr/local/bin:/usr/bin:/bin','LANG':'C.UTF-8','HOME':'/tmp','PYTHONPATH':'/app/runtime','PYTHONDONTWRITEBYTECODE':'1','PYTHONUNBUFFERED':'1'}
+          os.execve(sys.executable,[sys.executable,'/app/run.py'],env)
+          PY
+          chmod 644 "$p/guard.py"
+          set +e
+          timeout 255s docker run --rm --name ea-kernel-guard-probe --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 1g --cpus 1 --mount "type=bind,src=$p/guard.py,dst=/guard.py,readonly" "$IMAGE" python /guard.py > "$p/result.log" 2>&1
+          rc=$?
+          set -e
+          cat "$p/result.log"
+          test "$rc" -eq 42
+          python3 - "$p/result.log" <<'PY'
+          import hashlib,json,pathlib,sys
+          lines=pathlib.Path(sys.argv[1]).read_text().splitlines()
+          assert sum(s.startswith('GUARD PASS:') for s in lines)==1
+          a=[s for s in lines if s.startswith('EA_SHADOW_RECEIPT ')];assert len(a)==1
+          encoded,digest=a[0].removeprefix('EA_SHADOW_RECEIPT ').rsplit(' sha256=',1)
+          assert hashlib.sha256(encoded.encode()).hexdigest()==digest
+          q=json.loads(encoded)
+          assert q['schema']=='ea.synthetic.shadow.v1' and q['source_revision']=='425e4b2ffabe03540e0a2d1b98036998604f6614' and q['result']=='PASS'
+          assert set(q['checks'])=={'restricted_roles','fresh_interpreter_replay','lost_ack_replay','concurrent_single_insert','independent_readback','local_cluster_stop'}
+          print('IMMUTABLE IMAGE GUARD COMPATIBILITY PASS; not Railway enforcement')
+          PY
