@@ -240,3 +240,12 @@ Before export, verify all of the following against both the workbook and rendere
 7. The workbook’s formulas/macros and source styles remain intact; provider readback confirms the saved files are the versions just inspected.
 
 If any check fails, do not provide the export as complete. Correct the source and re-render/review it first. Keep the quotation `PENDING_REVIEW` and unsent until the operator approves its commercial content and issue.
+
+## Transportation terms — operator instruction 25.12.2026
+
+- Default for future customer quotations: **DAP (named place of destination), Incoterms® 2020**. Replace any inherited FCA/EXW/default transport wording in the working quotation; preserve the approved row layout.
+- Verify the actual agreed destination before export; specify the named place in the transportation terms row, or in the note box if the row cannot accommodate it. If unknown, keep the quotation PENDING_REVIEW until confirmed rather than inventing a location.
+- Confirm seller-arranged delivery and the cost/risk allocation under DAP, including packing and transport to the named destination. Buyer generally handles import clearance, applicable import duties/taxes and unloading unless separately agreed; do not imply DDP or tax-inclusive delivery. Confirm any special cargo, customs and delivery responsibilities before commercial approval.
+- Reconcile the supplier's delivery terms, actual freight/handling cost, customer freight charge, requested delivery date and customer PO against the proposed DAP terms. Do not duplicate freight or silently treat FCA/EXW and DAP as equivalent. Record discrepancies for operator review and obtain agreement where needed.
+- A verified transaction-specific alternative explicitly authorized by the operator overrides this default. Earlier issued quotations and orders remain unchanged unless separately instructed. This amendment does not approve commercial terms, issue, sending, payment or external commitments.
+- Validate the DAP text, named destination, freight arithmetic and consistency against both the source workbook and rendered PDF before delivery. Reference: ICC Incoterms® 2020 DAP explanatory guidance (https://academy.iccwbo.org/incoterms/article/incoterms-2020-dap-or-ddp/).
