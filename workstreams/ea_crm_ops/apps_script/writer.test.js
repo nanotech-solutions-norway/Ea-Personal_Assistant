@@ -64,3 +64,5 @@ test("writer allowlist is a subset of the pinned approved controlled-update mapp
     }
   }
 });
+
+test("synthetic ambiguous prepare never writes business cells and fences retries",()=>{const f=fixture(),base=f.io.batch;f.io.batch=x=>{base(x);throw Error("lost prepare acknowledgement");};assert.equal(transact_(config,f.q,f.io).code,"PREPARE_PRESENT_AFTER_ERROR");assert.equal(f.calls.length,1);assert.equal(f.data[1001].cells["4:14"].userEnteredValue.stringValue,"Old action");assert.equal(f.data[1004].cells["5:17"].userEnteredValue.stringValue,"Old opportunity action");assert.equal(transact_(config,f.q,f.io).code,"PREPARED_WITHOUT_COMMIT");assert.equal(transact_(config,{...f.q,operationId:"synthetic-operation-00002"},f.io).code,"PRIOR_UNRESOLVED_TRANSACTION");assert.equal(f.calls.length,1);});
